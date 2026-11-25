@@ -34,6 +34,7 @@ namespace BananaCompiler
             dgErrores.AllowUserToAddRows = false;
             dgErroresSintacticos.AllowUserToAddRows = false;
             dgCuadruplos.AllowUserToAddRows = false;
+            InitializeOptimizationView();
         }
 
         private void Form1_Load(object sender, EventArgs e)
@@ -166,6 +167,7 @@ namespace BananaCompiler
             rtbCodigo3D.Text = "";
             txtCodigoP.Text = "";
             rtbPilaSemantica.Text = "";
+            clearOptimization();
         }
 
         private void txtCode_TextChanged(object sender, EventArgs e)
@@ -208,22 +210,22 @@ namespace BananaCompiler
             var syntaxErrorCount = 0;
             string treeInfo = "Árbol: (sin analizador sintáctico)";
             string pileInfo = "Pila semántica: (sin datos)";
+            string optInfo = "Optimización: (sin datos)";
             if (lexicalErrorCount == 0)
             {
-                syntaxErrorCount = analyzeSyntax(out treeInfo, out pileInfo);
+                syntaxErrorCount = analyzeSyntax(out treeInfo, out pileInfo, out optInfo);
             }
 
             txtReporte.Text = @$"Líneas de código: {txtTokens.Lines.Count}
 Cantidad Símbolos: {countRows(dgSimbolos)}
 Errores Léxicos: {lexicalErrorCount}
 Errores Sintácticos y Semánticos: {syntaxErrorCount}
-{treeInfo}
-{pileInfo}";
+{treeInfo} | {pileInfo} | {optInfo}";
             var elapsed = sw.Elapsed.TotalMilliseconds;
             Debug.WriteLine(elapsed.ToString());
         }
 
-        private int analyzeSyntax(out string treeInfo, out string pileInfo)
+        private int analyzeSyntax(out string treeInfo, out string pileInfo, out string optInfo)
         {
             var parser = new TopDownParser(lexicalTokens);
             var result = parser.Parse();
@@ -232,6 +234,7 @@ Errores Sintácticos y Semánticos: {syntaxErrorCount}
             updateCuadruplos(result.SyntaxTree);
             updateCodigoP(result.SyntaxTree);
             updatePilaSemantica(result);
+            updateOptimizacion(result.SyntaxTree, out optInfo);
 
             foreach (Diagnostic diagnostic in result.Diagnostics)
             {

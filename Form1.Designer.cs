@@ -74,6 +74,7 @@ namespace BananaCompiler
             txtCodigoP = new RichTextBox();
             tabPage4 = new TabPage();
             rtbPilaSemantica = new RichTextBox();
+            tabPage5 = new TabPage();
             ((System.ComponentModel.ISupportInitialize)dgSimbolos).BeginInit();
             ((System.ComponentModel.ISupportInitialize)dgErrores).BeginInit();
             ((System.ComponentModel.ISupportInitialize)dgErroresSintacticos).BeginInit();
@@ -416,6 +417,7 @@ namespace BananaCompiler
             tabControl1.Controls.Add(tabPage2);
             tabControl1.Controls.Add(tabPage3);
             tabControl1.Controls.Add(tabPage4);
+            tabControl1.Controls.Add(tabPage5);
             tabControl1.Location = new Point(1045, 160);
             tabControl1.Name = "tabControl1";
             tabControl1.SelectedIndex = 0;
@@ -680,6 +682,16 @@ namespace BananaCompiler
             rtbPilaSemantica.Text = "";
             rtbPilaSemantica.WordWrap = false;
             // 
+            // tabPage5
+            // 
+            tabPage5.Location = new Point(4, 24);
+            tabPage5.Name = "tabPage5";
+            tabPage5.Padding = new Padding(3);
+            tabPage5.Size = new Size(626, 761);
+            tabPage5.TabIndex = 4;
+            tabPage5.Text = "Optimización y Costos";
+            tabPage5.UseVisualStyleBackColor = true;
+            // 
             // Form1
             // 
             AutoScaleDimensions = new SizeF(7F, 15F);
@@ -775,6 +787,7 @@ namespace BananaCompiler
         private TabPage tabPage2;
         private TabPage tabPage3;
         private TabPage tabPage4;
+        private TabPage tabPage5;
         private SplitContainer splitArbolNotaciones;
         private TabControl tabNotaciones;
         private TabPage tabPagePrefija;
