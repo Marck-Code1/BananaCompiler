@@ -1,0 +1,14 @@
+start
+  a = 3
+  b = 4
+  i = 1
+  while i < 10 do
+    k = a + b
+    x = i * 2
+    y = i ^ 2
+    write k
+    write x
+    write y
+    i = i + 1
+  endwhile
+end

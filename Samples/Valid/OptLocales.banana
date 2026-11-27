@@ -1,0 +1,17 @@
+start
+  x = 0
+  read x
+  a = 0
+  read a
+  b = 0
+  read b
+  y = x + 0
+  z = 15 + 15 * 2 - 10
+  w = z * 1
+  p = a + b + 1
+  q = a + b + 2
+  write y
+  write w
+  write p
+  write q
+end

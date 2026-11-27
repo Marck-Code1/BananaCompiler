@@ -14,6 +14,8 @@ namespace BananaCompiler
         private DataGridView dgCostos = null!;
         private RichTextBox rtbCriteriosOpt = null!;
         private DataGridView dgFlujoDatos = null!;
+        private SplitContainer splitCodigoOpt = null!;
+        private SplitContainer splitCostos = null!;
 
         private void InitializeOptimizationView()
         {
@@ -21,11 +23,10 @@ namespace BananaCompiler
 
             // Subpestaña 1: Código Optimizado (Cuádruplos, 3D y Código P)
             var tabCodigoOpt = new TabPage("Código Optimizado") { Padding = new Padding(3), UseVisualStyleBackColor = true };
-            var splitCodigoOpt = new SplitContainer
+            splitCodigoOpt = new SplitContainer
             {
                 Dock = DockStyle.Fill,
-                Orientation = Orientation.Horizontal,
-                SplitterDistance = 300
+                Orientation = Orientation.Horizontal
             };
 
             dgCuadruplosOpt = CrearGridSoloLectura();
@@ -49,8 +50,8 @@ namespace BananaCompiler
             splitCodigoOpt.Panel2.Controls.Add(tabSalidasOpt);
             tabCodigoOpt.Controls.Add(splitCodigoOpt);
 
-            // Subpestaña 2: Transformaciones (3.1 Locales, Ciclos, Globales, Mirilla)
-            var tabTransformaciones = new TabPage("Transformaciones (3.1)") { Padding = new Padding(3), UseVisualStyleBackColor = true };
+            // Subpestaña 2: Transformaciones (Locales, Ciclos, Globales, Mirilla)
+            var tabTransformaciones = new TabPage("Transformaciones") { Padding = new Padding(3), UseVisualStyleBackColor = true };
             dgOptimizaciones = CrearGridSoloLectura();
             dgOptimizaciones.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "#", FillWeight = 20F, ReadOnly = true });
             dgOptimizaciones.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Tipo", FillWeight = 45F, ReadOnly = true });
@@ -60,13 +61,12 @@ namespace BananaCompiler
             dgOptimizaciones.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Descripción", FillWeight = 130F, ReadOnly = true });
             tabTransformaciones.Controls.Add(dgOptimizaciones);
 
-            // Subpestaña 3: Costos de Ejecución y Criterios (3.2.1 - 3.2.2)
-            var tabCostos = new TabPage("Costos (3.2.1 - 3.2.2)") { Padding = new Padding(3), UseVisualStyleBackColor = true };
-            var splitCostos = new SplitContainer
+            // Subpestaña 3: Costos de Ejecución y Criterios
+            var tabCostos = new TabPage("Costos") { Padding = new Padding(3), UseVisualStyleBackColor = true };
+            splitCostos = new SplitContainer
             {
                 Dock = DockStyle.Fill,
-                Orientation = Orientation.Horizontal,
-                SplitterDistance = 280
+                Orientation = Orientation.Horizontal
             };
             dgCostos = CrearGridSoloLectura();
             dgCostos.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Métrica", FillWeight = 130F, ReadOnly = true });
@@ -78,8 +78,8 @@ namespace BananaCompiler
             splitCostos.Panel2.Controls.Add(rtbCriteriosOpt);
             tabCostos.Controls.Add(splitCostos);
 
-            // Subpestaña 4: Herramienta de Flujo de Datos / CFG (3.2.3)
-            var tabFlujo = new TabPage("Flujo de Datos / CFG (3.2.3)") { Padding = new Padding(3), UseVisualStyleBackColor = true };
+            // Subpestaña 4: Herramienta de Flujo de Datos / CFG
+            var tabFlujo = new TabPage("Flujo de Datos / CFG") { Padding = new Padding(3), UseVisualStyleBackColor = true };
             dgFlujoDatos = CrearGridSoloLectura();
             dgFlujoDatos.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Bloque", FillWeight = 40F, ReadOnly = true });
             dgFlujoDatos.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Rango", FillWeight = 45F, ReadOnly = true });
@@ -166,9 +166,9 @@ namespace BananaCompiler
             int mirilla = res.Pasos.Count(p => p.Tipo == OptimizationType.Mirilla);
 
             rtbCriteriosOpt.Text =
-                $"Resumen de optimizaciones (3.1): Total = {res.Pasos.Count} " +
+                $"Resumen de optimizaciones: Total = {res.Pasos.Count} " +
                 $"(Locales: {locales}, Ciclos: {ciclos}, Globales: {globales}, Mirilla: {mirilla}){Environment.NewLine}" +
-                $"Criterios aplicados (3.2.2):{Environment.NewLine}" +
+                $"Criterios aplicados:{Environment.NewLine}" +
                 $"1. Preservar semántica observable (E/S write, read, rand, move, clear y variables finales).{Environment.NewLine}" +
                 $"2. Reducir instrucciones redundantes dentro de bloques básicos (plegado, copias, CSE, álgebra).{Environment.NewLine}" +
                 $"3. Extraer invariantes fuera de ciclos (LICM) y reducir potencia (*2 -> +, ^2 -> *).{Environment.NewLine}" +
@@ -198,7 +198,7 @@ namespace BananaCompiler
         private void AgregarFilaCosto(string metrica, int original, int optimizado)
         {
             string mejora = original > 0
-                ? string.Format(CultureInfo.InvariantCulture, "{0:+0.0;-0.0;0.0}%", (optimizado - original) * 100.0 / original)
+                ? string.Format(CultureInfo.InvariantCulture, "{0:+0.0;-0.0;0.0}%", (original - optimizado) * 100.0 / original)
                 : "0.0%";
             dgCostos.Rows.Add(metrica, original, optimizado, mejora);
         }

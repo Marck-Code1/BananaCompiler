@@ -35,6 +35,7 @@ namespace BananaCompiler
             dgErroresSintacticos.AllowUserToAddRows = false;
             dgCuadruplos.AllowUserToAddRows = false;
             InitializeOptimizationView();
+            InitializeResponsiveLayout();
         }
 
         private void Form1_Load(object sender, EventArgs e)
@@ -308,11 +309,26 @@ Errores Sintácticos y Semánticos: {syntaxErrorCount}
             return grid.Rows.Cast<DataGridViewRow>().Count(row => !row.IsNewRow);
         }
 
+        private static string? ObtenerCarpetaSamples()
+        {
+            string[] candidatos =
+            [
+                Path.Combine(AppContext.BaseDirectory, "Samples"),
+                Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Samples")),
+                Path.Combine(Environment.CurrentDirectory, "Samples")
+            ];
+
+            return candidatos.FirstOrDefault(Directory.Exists);
+        }
+
         private string? loadTextFromFile()
         {
             using var openFileDialog = new OpenFileDialog();
             openFileDialog.Filter = "Banana files (*.banana)|*.banana|Text files (*.txt)|*.txt|All files (*.*)|*.*";
             openFileDialog.Title = "Open a Banana File";
+            openFileDialog.RestoreDirectory = true;
+            if (ObtenerCarpetaSamples() is string samplesDir)
+                openFileDialog.InitialDirectory = samplesDir;
 
             if (openFileDialog.ShowDialog() == DialogResult.OK)
             {
@@ -355,6 +371,11 @@ Errores Sintácticos y Semánticos: {syntaxErrorCount}
         }
 
         private void lblLenguaje_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void tvArbolSintactico_AfterSelect(object sender, TreeViewEventArgs e)
         {
 
         }

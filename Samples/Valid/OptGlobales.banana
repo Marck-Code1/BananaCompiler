@@ -1,0 +1,11 @@
+start
+  a = 0
+  read a
+  c = 10
+  muerto = a * 3 + 7
+  if 2 > 5 then
+    write 999
+  endif
+  d = c + a
+  write d
+end

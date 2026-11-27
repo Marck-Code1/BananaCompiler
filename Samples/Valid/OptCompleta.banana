@@ -1,0 +1,19 @@
+start
+  base = 10
+  factor = 0
+  read factor
+  limite = 2 + 3 * 2
+  basura = factor * 5 + 1
+  if 10 < 3 then
+    write 0
+  endif
+  i = 1
+  while i <= limite do
+    doble = i * 2
+    desplazado = doble + 0
+    invariante = base + 5
+    res = desplazado + invariante
+    write res
+    i = i + 1
+  endwhile
+end
