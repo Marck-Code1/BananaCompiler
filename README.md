@@ -41,6 +41,18 @@ Requisitos:
 - Si se utiliza Visual Studio: Visual Studio 2022 actualizado con la carga de
   trabajo **Desarrollo de escritorio de .NET**.
 - Conexión a Internet para restaurar los paquetes de NuGet la primera vez.
+- Para la generación de código objeto y ejecutables nativos (pestaña **Código Objeto**,
+  ensamblado `.obj` y enlazado `.exe` en `Apps/`): **NASM** y **WinLibs (GCC / MinGW-w64)**.
+  Se pueden instalar en Windows con `winget`:
+
+```powershell
+winget install NASM.NASM
+winget install BrechtSanders.WinLibs.POSIX.UCRT
+```
+
+> Nota: Si acabas de instalar estas herramientas, reinicia la terminal o Visual Studio
+> para que se actualice la variable `PATH` (la aplicación puede abrir sin ellas, pero
+> son necesarias para ensamblar y enlazar programas nativos).
 
 Abrir `BananaCompiler.sln` en Visual Studio y seleccionar `BananaCompiler` como
 proyecto de inicio, o ejecutar desde la raíz del repositorio:
