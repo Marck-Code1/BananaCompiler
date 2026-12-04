@@ -211,6 +211,7 @@ namespace BananaCompiler
             AplicarRatioSplitter(splitCuadruplos, 0.55);
             AplicarRatioSplitter(splitCodigoOpt, 0.50);
             AplicarRatioSplitter(splitCostos, 0.55);
+            AplicarRatioSplitter(splitCodigoObjeto, 0.65);
         }
 
         private void AplicarRatioSplitter(SplitContainer? split, double ratio)

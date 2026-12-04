@@ -4,6 +4,9 @@
 [Aa]rtifacts/
 packages/
 
+#Otros
+Apps/
+
 # Configuración local de Visual Studio y otros IDE
 .vs/
 .idea/

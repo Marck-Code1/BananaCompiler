@@ -1,0 +1,38 @@
+start
+  clear
+  write "=== JUEGO: ADIVINA EL NUMERO ==="
+  write "Estoy pensando en un numero entre 1 y 100."
+  rand secreto, 100
+  secreto = secreto + 1
+  intentos = 0
+  intento = 0
+  gano = 0
+
+  while intentos < 7 do
+    intentos = intentos + 1
+    write "Intento:"
+    write intentos
+    write "Ingresa tu numero:"
+    read intento
+
+    if intento == secreto then
+      write "Felicidades! Adivinaste el numero!"
+      gano = 1
+      break
+    else
+      if intento < secreto then
+        write "Muy bajo! Intenta un numero mas grande."
+      else
+        write "Muy alto! Intenta un numero mas pequeno."
+      endif
+    endif
+  endwhile
+
+  if gano == 0 then
+    write "Se acabaron los 7 intentos. El numero era:"
+    write secreto
+  else
+    write "Lo lograste en intentos:"
+    write intentos
+  endif
+end

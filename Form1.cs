@@ -35,6 +35,7 @@ namespace BananaCompiler
             dgErroresSintacticos.AllowUserToAddRows = false;
             dgCuadruplos.AllowUserToAddRows = false;
             InitializeOptimizationView();
+            InitializeObjectCodeView();
             InitializeResponsiveLayout();
         }
 
@@ -169,6 +170,7 @@ namespace BananaCompiler
             txtCodigoP.Text = "";
             rtbPilaSemantica.Text = "";
             clearOptimization();
+            clearObjectCode();
         }
 
         private void txtCode_TextChanged(object sender, EventArgs e)
@@ -236,6 +238,8 @@ Errores Sintácticos y Semánticos: {syntaxErrorCount}
             updateCodigoP(result.SyntaxTree);
             updatePilaSemantica(result);
             updateOptimizacion(result.SyntaxTree, out optInfo);
+            bool hasSyntaxOrSemanticErrors = result.Errors.Count + result.SemanticErrors.Count > 0;
+            updateObjectCode(result.SyntaxTree, result.ScopedSymbols, hasSyntaxOrSemanticErrors);
 
             foreach (Diagnostic diagnostic in result.Diagnostics)
             {
@@ -332,6 +336,7 @@ Errores Sintácticos y Semánticos: {syntaxErrorCount}
 
             if (openFileDialog.ShowDialog() == DialogResult.OK)
             {
+                txtNombreApp.Text = Path.GetFileNameWithoutExtension(openFileDialog.FileName);
                 return File.ReadAllText(openFileDialog.FileName);
             }
 
