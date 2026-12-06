@@ -24,6 +24,10 @@ public sealed class TopDownParser
     private SyntaxNode? syntaxRoot;
 
     private sealed record BlockContext(Token Opening, HashSet<string> Boundaries);
+    private sealed record FunctionSignature(Token Declaration, int ParameterCount);
+
+    private readonly Dictionary<string, FunctionSignature> functions = new(StringComparer.Ordinal);
+    private int functionDepth;
 
     public SyntaxNode? SyntaxRoot => syntaxRoot;
 
@@ -43,7 +47,8 @@ public sealed class TopDownParser
         TokenKinds.Read,
         TokenKinds.While,
         TokenKinds.Write,
-        TokenKinds.Do
+        TokenKinds.Do,
+        TokenKinds.Return
     ];
 
     private static readonly HashSet<string> BlockTerminators =
@@ -53,6 +58,7 @@ public sealed class TopDownParser
         TokenKinds.EndIf,
         TokenKinds.EndWhile,
         TokenKinds.EndFor,
+        TokenKinds.EndFunc,
         TokenKinds.EndOfFile
     ];
 
@@ -161,12 +167,17 @@ public sealed class TopDownParser
         }
     }
 
-    // S -> INICIO
+    // S -> FUNCS INICIO
+    // FUNCS -> FUNC FUNCS | ε
     // INICIO -> PR16 INS PR5
     private void ParseStartSymbol()
     {
         InContext("program", () =>
         {
+            List<SyntaxNode> funcNodes = [];
+            while (CurrentKind == TokenKinds.Func)
+                funcNodes.Add(ParseFunction());
+
             Token startToken = ReadSeparator(TokenKinds.Start, Current);
             (SyntaxNode insNode, Token endToken) = InBlock(startToken, [TokenKinds.End], () =>
             {
@@ -180,7 +191,101 @@ public sealed class TopDownParser
             inicio.AddLeaf(TokenKinds.End, endToken);
 
             syntaxRoot = new SyntaxNode("S", null) { Line = startToken.Line, Column = startToken.Column };
+            foreach (SyntaxNode fn in funcNodes)
+                syntaxRoot.AddChild(fn);
             syntaxRoot.AddChild(inicio);
+        });
+    }
+
+    // FUNC -> PR22 ID CE5 PARAMS CE6 INS PR23
+    private SyntaxNode ParseFunction()
+    {
+        return InContext("function declaration", () =>
+        {
+            Token funcToken = Current;
+            Expect(TokenKinds.Func);
+            Token nameToken = Current;
+            Expect(TokenKinds.Identifier);
+            Token leftParen = ReadSeparator(TokenKinds.LeftParen, nameToken);
+
+            var paramsNode = new SyntaxNode("PARAMS", null) { Line = leftParen.Line, Column = leftParen.Column };
+            List<Token> paramTokens = [];
+            var seenParams = new HashSet<string>(StringComparer.Ordinal);
+
+            if (CurrentKind == TokenKinds.Identifier)
+            {
+                Token firstParam = Current;
+                Expect(TokenKinds.Identifier);
+                paramTokens.Add(firstParam);
+                seenParams.Add(firstParam.Lexeme);
+                paramsNode.AddLeaf(TokenKinds.Identifier, firstParam);
+
+                while (CurrentKind == TokenKinds.Comma)
+                {
+                    Expect(TokenKinds.Comma);
+                    Token nextParam = Current;
+                    Expect(TokenKinds.Identifier);
+                    if (!seenParams.Add(nextParam.Lexeme))
+                    {
+                        AddSemanticError(nextParam,
+                            $"El parámetro '{nextParam.Lexeme}' está duplicado en la función '{nameToken.Lexeme}'.",
+                            "SEM_DUPLICATE_PARAM");
+                    }
+                    paramTokens.Add(nextParam);
+                    paramsNode.AddLeaf(TokenKinds.Identifier, nextParam);
+                }
+            }
+
+            Token rightParen = ReadRightParenthesis(leftParen);
+
+            if (!nameToken.IsSynthetic)
+            {
+                if (functions.ContainsKey(nameToken.Lexeme))
+                {
+                    AddSemanticError(nameToken,
+                        $"La función '{nameToken.Lexeme}' ya fue declarada.",
+                        "SEM_DUPLICATE_FUNCTION");
+                }
+                else
+                {
+                    functions[nameToken.Lexeme] = new FunctionSignature(nameToken, paramTokens.Count);
+                }
+            }
+
+            EnterScope($"func {nameToken.Lexeme}");
+            functionDepth++;
+            SyntaxNode bodyNode;
+            Token endFuncToken;
+            try
+            {
+                var declaredParams = new HashSet<string>(StringComparer.Ordinal);
+                foreach (Token param in paramTokens)
+                {
+                    if (!param.IsSynthetic && declaredParams.Add(param.Lexeme))
+                        symbolTable.Declare(param.Lexeme, SemanticTypes.Integer);
+                }
+
+                (bodyNode, endFuncToken) = InBlock(funcToken, [TokenKinds.EndFunc], () =>
+                {
+                    SyntaxNode body = ParseInstructions([TokenKinds.EndFunc]);
+                    return (body, ReadClosing(TokenKinds.EndFunc, funcToken));
+                });
+            }
+            finally
+            {
+                functionDepth--;
+                ExitScope();
+            }
+
+            var funcNode = new SyntaxNode("FUNC", null) { Line = funcToken.Line, Column = funcToken.Column };
+            funcNode.AddLeaf(TokenKinds.Func, funcToken);
+            funcNode.AddLeaf(TokenKinds.Identifier, nameToken);
+            funcNode.AddLeaf(TokenKinds.LeftParen, leftParen);
+            funcNode.AddChild(paramsNode);
+            funcNode.AddLeaf(TokenKinds.RightParen, rightParen);
+            funcNode.AddChild(bodyNode);
+            funcNode.AddLeaf(TokenKinds.EndFunc, endFuncToken);
+            return funcNode;
         });
     }
 
@@ -277,7 +382,11 @@ public sealed class TopDownParser
             switch (CurrentKind)
             {
                 case TokenKinds.Identifier:
-                    return ParseAssignment();
+                    return PeekKind(1) == TokenKinds.LeftParen
+                        ? ParseCallStatement()
+                        : ParseAssignment();
+                case TokenKinds.Return:
+                    return ParseReturn();
                 case TokenKinds.Write:
                     return ParseWrite();
                 case TokenKinds.Read:
@@ -350,6 +459,103 @@ public sealed class TopDownParser
                 assignmentToken = null;
                 assignmentExpressionIsSimple = false;
             }
+        });
+    }
+
+    // CALL_STMT -> ID CE5 ARGS CE6
+    private SyntaxNode ParseCallStatement()
+    {
+        return InContext("function call", () =>
+        {
+            SyntaxNode callNode = ParseCallExpression(out _);
+            CheckInstructionEnd();
+            return callNode;
+        });
+    }
+
+    // CALL -> ID CE5 ARGS CE6
+    private SyntaxNode ParseCallExpression(out SemanticValue callValue)
+    {
+        Token nameToken = Current;
+        Expect(TokenKinds.Identifier);
+        Token leftParen = ReadSeparator(TokenKinds.LeftParen, nameToken);
+
+        var argsNode = new SyntaxNode("ARGS", null) { Line = leftParen.Line, Column = leftParen.Column };
+        List<SyntaxNode> argNodes = [];
+
+        if (CurrentKind != TokenKinds.RightParen &&
+            CurrentKind != TokenKinds.EndOfFile &&
+            !BlockTerminators.Contains(CurrentKind))
+        {
+            (_, SyntaxNode firstArg) = ParseExpressionWithTree();
+            argNodes.Add(firstArg);
+            argsNode.AddChild(firstArg);
+
+            while (CurrentKind == TokenKinds.Comma)
+            {
+                Expect(TokenKinds.Comma);
+                (_, SyntaxNode nextArg) = ParseExpressionWithTree();
+                argNodes.Add(nextArg);
+                argsNode.AddChild(nextArg);
+            }
+        }
+
+        Token rightParen = ReadRightParenthesis(leftParen);
+
+        bool validCall = true;
+        if (!nameToken.IsSynthetic)
+        {
+            if (!functions.TryGetValue(nameToken.Lexeme, out FunctionSignature? sig))
+            {
+                AddSemanticError(nameToken,
+                    $"La función '{nameToken.Lexeme}' no está declarada.",
+                    "SEM_UNDECLARED_FUNCTION");
+                validCall = false;
+            }
+            else if (argNodes.Count != sig.ParameterCount)
+            {
+                AddSemanticError(nameToken,
+                    $"La función '{nameToken.Lexeme}' espera {sig.ParameterCount} argumento(s), pero recibió {argNodes.Count}.",
+                    "SEM_ARGUMENT_COUNT");
+                validCall = false;
+            }
+        }
+
+        callValue = validCall && !rightParen.IsSynthetic
+            ? new SemanticValue(SemanticTypes.Integer)
+            : SemanticValue.Invalid;
+
+        semanticPile.PushOperand($"{nameToken.Lexeme}()");
+
+        var callNode = new SyntaxNode("CALL", null) { Line = nameToken.Line, Column = nameToken.Column };
+        callNode.AddLeaf(TokenKinds.Identifier, nameToken);
+        callNode.AddLeaf(TokenKinds.LeftParen, leftParen);
+        callNode.AddChild(argsNode);
+        callNode.AddLeaf(TokenKinds.RightParen, rightParen);
+        return callNode;
+    }
+
+    // RETURN -> PR24 EXP
+    private SyntaxNode ParseReturn()
+    {
+        return InContext("return instruction", () =>
+        {
+            Token returnToken = Current;
+            if (functionDepth == 0)
+            {
+                AddSemanticError(returnToken,
+                    "'return' solo puede utilizarse dentro de una función.",
+                    "SEM_RETURN_OUTSIDE_FUNCTION");
+            }
+
+            Expect(TokenKinds.Return);
+            (_, SyntaxNode expNode) = ParseExpressionWithTree();
+            CheckInstructionEnd();
+
+            var node = new SyntaxNode("RETURN", null) { Line = returnToken.Line, Column = returnToken.Column };
+            node.AddLeaf(TokenKinds.Return, returnToken);
+            node.AddChild(expNode);
+            return node;
         });
     }
 
@@ -962,10 +1168,20 @@ public sealed class TopDownParser
             switch (CurrentKind)
             {
                 case TokenKinds.Identifier:
-                    Expect(TokenKinds.Identifier);
-                    semanticStack.Push(GetIdentifierValue(factorToken));
-                    semanticPile.PushOperand(string.IsNullOrWhiteSpace(factorToken.Lexeme) ? "ID" : factorToken.Lexeme);
-                    node.AddLeaf(TokenKinds.Identifier, factorToken);
+                    if (PeekKind(1) == TokenKinds.LeftParen)
+                    {
+                        MarkAssignmentExpressionAsComplex();
+                        SyntaxNode callNode = ParseCallExpression(out SemanticValue callValue);
+                        semanticStack.Push(callValue);
+                        node.AddChild(callNode);
+                    }
+                    else
+                    {
+                        Expect(TokenKinds.Identifier);
+                        semanticStack.Push(GetIdentifierValue(factorToken));
+                        semanticPile.PushOperand(string.IsNullOrWhiteSpace(factorToken.Lexeme) ? "ID" : factorToken.Lexeme);
+                        node.AddLeaf(TokenKinds.Identifier, factorToken);
+                    }
                     break;
                 case TokenKinds.Number:
                     Expect(TokenKinds.Number);

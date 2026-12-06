@@ -12,6 +12,13 @@ public sealed class LexicalAnalyzer
     private const string InvalidCharacterMessage = "Carácter no válido en el alfabeto";
     private const string UnclosedStringMessage = "Cadena sin terminar";
 
+    private static readonly Dictionary<string, string> ExtendedKeywords = new(StringComparer.Ordinal)
+    {
+        ["func"] = TokenKinds.Func,
+        ["endfunc"] = TokenKinds.EndFunc,
+        ["return"] = TokenKinds.Return,
+    };
+
     private readonly TransitionTable transitionTable;
 
     public LexicalAnalyzer(TransitionTable transitionTable)
@@ -219,6 +226,9 @@ public sealed class LexicalAnalyzer
         string data = isError
             ? transitionTable.GetMessage(state) ?? token
             : context.Lexeme.ToString();
+
+        if (!isError && token == TokenKinds.Identifier && ExtendedKeywords.TryGetValue(data, out string? keywordToken))
+            token = keywordToken;
 
         AddToken(context, isError ? TokenKinds.Error : token, data);
 

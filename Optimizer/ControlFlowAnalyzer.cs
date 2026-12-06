@@ -21,10 +21,10 @@ public static class ControlFlowAnalyzer
         for (int i = 0; i < cuadruplos.Count; i++)
         {
             Cuadruplo q = cuadruplos[i];
-            if (q.Op == "label")
+            if (q.Op is "label" or "func_begin")
                 lideres.Add(i);
 
-            if (q.Op is "goto" or "ifFalse" or "ifTrue" && i + 1 < cuadruplos.Count)
+            if (q.Op is "goto" or "ifFalse" or "ifTrue" or "func_end" && i + 1 < cuadruplos.Count)
                 lideres.Add(i + 1);
         }
 
@@ -57,6 +57,10 @@ public static class ControlFlowAnalyzer
                     AgregarArista(b, destino, sucesores, predecesores);
                 if (b + 1 < n)
                     AgregarArista(b, b + 1, sucesores, predecesores);
+            }
+            else if (ultima.Op == "func_end")
+            {
+                // El fin de una función no cae al siguiente bloque.
             }
             else if (b + 1 < n)
             {
@@ -199,11 +203,17 @@ public static class ControlFlowAnalyzer
             case "clear":
             case "error":
             case "read":
+            case "func_begin":
+            case "param_def":
+            case "func_end":
+            case "call":
                 yield break;
             case "ifFalse":
             case "ifTrue":
             case "write":
             case "rand":
+            case "param":
+            case "ret":
                 if (EsSimbolo(q.Arg1)) yield return q.Arg1;
                 yield break;
             case "move":
@@ -220,7 +230,8 @@ public static class ControlFlowAnalyzer
     /// <summary>Devuelve el identificador o temporal escrito por un cuádruplo, si aplica.</summary>
     public static string? ObtenerEscritura(Cuadruplo q)
     {
-        if (q.Op is "label" or "goto" or "ifFalse" or "ifTrue" or "write" or "move" or "clear" or "error")
+        if (q.Op is "label" or "goto" or "ifFalse" or "ifTrue" or "write" or "move" or "clear" or "error"
+            or "func_begin" or "func_end" or "param" or "ret")
             return null;
 
         return EsSimbolo(q.Resultado) ? q.Resultado : null;

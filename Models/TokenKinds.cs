@@ -49,4 +49,7 @@ public static class TokenKinds
     public const string True = "PR19";
     public const string While = "PR20";
     public const string Write = "PR21";
+    public const string Func = "PR22";
+    public const string EndFunc = "PR23";
+    public const string Return = "PR24";
 }

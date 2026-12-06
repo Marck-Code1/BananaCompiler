@@ -82,6 +82,28 @@ public static class PCodeGenerator
                 case "CLEAR":
                     Emitir("CLR"); // Extensión de la máquina didáctica Banana.
                     break;
+                case "FUNC":
+                    {
+                        string nombre = Lexema(nodo, 1);
+                        Emitir($"FUNC {nombre}:");
+                        if (nodo.Children.Count > 3)
+                        {
+                            foreach (SyntaxNode param in nodo.Children[3].Children)
+                                Emitir($"ARG {Lexema(param)}");
+                        }
+                        if (nodo.Children.Count > 5)
+                            Sentencia(nodo.Children[5]);
+                        Emitir($"ENDFUNC {nombre}");
+                        break;
+                    }
+                case "RETURN":
+                    if (nodo.Children.Count > 1)
+                        Expresion(nodo.Children[1]);
+                    Emitir("RET");
+                    break;
+                case "CALL":
+                    EmitirCall(nodo, descartarRetorno: true);
+                    break;
                 case "ERROR":
                     // Los nodos ERROR solo aparecen en árboles recuperados; no
                     // se inventa una instrucción ejecutable para código inválido.
@@ -227,6 +249,8 @@ public static class PCodeGenerator
                         Expresion(nodo.Children[1]);
                     else if (nodo.Children.Count > 0 && nodo.Children[0].Kind == "BOOL")
                         Expresion(nodo.Children[0]);
+                    else if (nodo.Children.Count > 0 && nodo.Children[0].Kind == "CALL")
+                        EmitirCall(nodo.Children[0], descartarRetorno: false);
                     else if (nodo.Children.Count > 0)
                         Factor(nodo.Children[0]);
                     return;
@@ -241,6 +265,23 @@ public static class PCodeGenerator
                         Expresion(nodo.Children[0]);
                     return;
             }
+        }
+
+        private void EmitirCall(SyntaxNode nodo, bool descartarRetorno)
+        {
+            string nombre = Lexema(nodo, 0);
+            int argCount = nodo.Children.Count > 2 ? nodo.Children[2].Children.Count : 0;
+            if (nodo.Children.Count > 2)
+            {
+                foreach (SyntaxNode arg in nodo.Children[2].Children)
+                {
+                    Expresion(arg);
+                    Emitir("PAR");
+                }
+            }
+            Emitir($"CAL {nombre}, {argCount}");
+            if (descartarRetorno)
+                Emitir("POP");
         }
 
         private void Factor(SyntaxNode nodo)

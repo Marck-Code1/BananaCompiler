@@ -13,6 +13,11 @@ public static class AstTreeViewBuilder
     private static readonly Dictionary<string, string> Etiquetas = new(StringComparer.Ordinal)
     {
         ["S"] = "Programa:",
+        ["FUNC"] = "Función:",
+        ["PARAMS"] = "Parámetros:",
+        ["CALL"] = "Llamada:",
+        ["ARGS"] = "Argumentos:",
+        ["RETURN"] = "Retorno:",
         ["INICIO"] = "Programa:",
         ["INS"] = "Secuencia:",
         ["ASSIGN"] = "Asignación:", // "Declaración:" en la primera aparición del ID.

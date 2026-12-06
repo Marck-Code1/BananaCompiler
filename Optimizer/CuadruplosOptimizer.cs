@@ -307,6 +307,25 @@ public static class CuadruplosOptimizer
             var cola = new Queue<int>();
             alcanzables.Add(0);
             cola.Enqueue(0);
+            for (int b = 0; b < bloques.Count; b++)
+            {
+                if (bloques[b].Instrucciones.Count == 0)
+                    continue;
+
+                if (bloques[b].Instrucciones[0].Op == "func_begin")
+                {
+                    if (alcanzables.Add(b))
+                        cola.Enqueue(b);
+                }
+
+                // El bloque inmediatamente posterior a func_end puede ser el inicio de 'main'.
+                if (b > 0 && bloques[b - 1].Instrucciones.Count > 0 &&
+                    bloques[b - 1].Instrucciones[^1].Op == "func_end")
+                {
+                    if (alcanzables.Add(b))
+                        cola.Enqueue(b);
+                }
+            }
 
             while (cola.Count > 0)
             {

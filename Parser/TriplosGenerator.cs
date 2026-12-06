@@ -75,6 +75,23 @@ public static class TriplosGenerator
                 case "CLEAR":
                     Emitir("clear");
                     break;
+                case "FUNC":
+                    Emitir("func_begin", Lexema(nodo, 1));
+                    if (nodo.Children.Count > 3)
+                    {
+                        foreach (SyntaxNode param in nodo.Children[3].Children)
+                            Emitir("param_def", Lexema(param));
+                    }
+                    if (nodo.Children.Count > 5)
+                        Sentencia(nodo.Children[5]);
+                    Emitir("func_end", Lexema(nodo, 1));
+                    break;
+                case "RETURN":
+                    Emitir("ret", nodo.Children.Count > 1 ? Expresion(nodo.Children[1]) : "_");
+                    break;
+                case "CALL":
+                    EmitirCall(nodo);
+                    break;
                 case "ERROR":
                     Emitir("error", ErrorTexto(nodo));
                     break;
@@ -181,6 +198,8 @@ public static class TriplosGenerator
                         return Expresion(nodo.Children[1]);
                     if (nodo.Children.Count > 0 && nodo.Children[0].Kind == "BOOL")
                         return Expresion(nodo.Children[0]);
+                    if (nodo.Children.Count > 0 && nodo.Children[0].Kind == "CALL")
+                        return EmitirCall(nodo.Children[0]);
                     return nodo.Children.Count > 0 ? Lexema(nodo, 0) : "?";
                 case "BOOL":
                     return nodo.Children.Count > 0 ? Lexema(nodo, 0) : "?";
@@ -188,6 +207,17 @@ public static class TriplosGenerator
                     return nodo.Token is not null ? nodo.Token.Lexeme
                         : nodo.Children.Count > 0 ? Expresion(nodo.Children[0]) : nodo.Kind;
             }
+        }
+
+        private string EmitirCall(SyntaxNode nodo)
+        {
+            string nombre = Lexema(nodo, 0);
+            List<string> args = nodo.Children.Count > 2
+                ? nodo.Children[2].Children.Select(Expresion).ToList()
+                : [];
+            foreach (string arg in args)
+                Emitir("param", arg);
+            return Referencia(Emitir("call", nombre, args.Count.ToString()).Indice);
         }
 
         private string Cadena(SyntaxNode nodo)

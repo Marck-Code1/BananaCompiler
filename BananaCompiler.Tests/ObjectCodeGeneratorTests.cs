@@ -108,7 +108,7 @@ public sealed class ObjectCodeGeneratorTests
 
         ObjectCodeResult obj = ObjectCodeGenerator.Generar(quads);
 
-        Assert.Contains("extern exit, printf, scanf, rand, system", obj.AssemblyCode);
+        Assert.Contains("extern exit, printf, scanf, rand, srand, time, system", obj.AssemblyCode);
         Assert.Contains("call scanf", obj.AssemblyCode);
         Assert.Contains("call rand", obj.AssemblyCode);
         Assert.Contains("fmt_move", obj.AssemblyCode);

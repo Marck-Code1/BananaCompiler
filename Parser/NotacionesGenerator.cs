@@ -100,6 +100,27 @@ public static class NotacionesGenerator
                 Linea(writer, nivel, "clear");
                 break;
 
+            case "FUNC":
+                {
+                    string nombre = nodo.Children.Count > 1 ? Lexema(nodo.Children[1]) : "?";
+                    string paramText = nodo.Children.Count > 3
+                        ? string.Join(", ", nodo.Children[3].Children.Select(p => Lexema(p)))
+                        : string.Empty;
+                    Linea(writer, nivel, $"func {nombre}({paramText})");
+                    if (nodo.Children.Count > 5)
+                        Sentencia(writer, nodo.Children[5], nivel + 1);
+                    Linea(writer, nivel, "endfunc");
+                    break;
+                }
+
+            case "RETURN":
+                Linea(writer, nivel, $"return {Expresion(nodo, 1)}");
+                break;
+
+            case "CALL":
+                Linea(writer, nivel, CallPrefija(nodo));
+                break;
+
             case "ERROR": // tokens consumidos por la recuperación de errores
                 Linea(writer, nivel, ErrorTexto(nodo));
                 break;
@@ -231,6 +252,27 @@ public static class NotacionesGenerator
                 Linea(writer, nivel, "clear");
                 break;
 
+            case "FUNC":
+                {
+                    string nombre = nodo.Children.Count > 1 ? Lexema(nodo.Children[1]) : "?";
+                    string paramText = nodo.Children.Count > 3
+                        ? string.Join(", ", nodo.Children[3].Children.Select(p => Lexema(p)))
+                        : string.Empty;
+                    Linea(writer, nivel, $"func {nombre}({paramText})");
+                    if (nodo.Children.Count > 5)
+                        SentenciaInfija(writer, temporales, nodo.Children[5], nivel + 1);
+                    Linea(writer, nivel, "endfunc");
+                    break;
+                }
+
+            case "RETURN":
+                Linea(writer, nivel, $"return {TextoInfijo(nodo, 1)}");
+                break;
+
+            case "CALL":
+                Linea(writer, nivel, CallInfija(nodo));
+                break;
+
             case "ERROR": // tokens consumidos por la recuperación de errores
                 Linea(writer, nivel, ErrorTexto(nodo));
                 break;
@@ -315,6 +357,8 @@ public static class NotacionesGenerator
                 // Literal booleano: FACTOR envuelve un nodo BOOL con el token.
                 if (nodo.Children.Count > 0 && nodo.Children[0].Kind == "BOOL")
                     return ExpresionInfija(nodo.Children[0]);
+                if (nodo.Children.Count > 0 && nodo.Children[0].Kind == "CALL")
+                    return (CallInfija(nodo.Children[0]), NivelAtomo);
                 return nodo.Children.Count > 0
                     ? (Lexema(nodo, 0), NivelAtomo)
                     : ("?", NivelAtomo);
@@ -494,6 +538,27 @@ public static class NotacionesGenerator
                 Linea(writer, nivel, "clear");
                 break;
 
+            case "FUNC":
+                {
+                    string nombre = nodo.Children.Count > 1 ? Lexema(nodo.Children[1]) : "?";
+                    string paramText = nodo.Children.Count > 3
+                        ? string.Join(", ", nodo.Children[3].Children.Select(p => Lexema(p)))
+                        : string.Empty;
+                    Linea(writer, nivel, $"func {nombre}({paramText})");
+                    if (nodo.Children.Count > 5)
+                        SentenciaPostfija(writer, temporales, nodo.Children[5], nivel + 1);
+                    Linea(writer, nivel, "endfunc");
+                    break;
+                }
+
+            case "RETURN":
+                Linea(writer, nivel, $"{TextoPostfijo(nodo, 1)} return");
+                break;
+
+            case "CALL":
+                Linea(writer, nivel, CallPostfija(nodo));
+                break;
+
             case "ERROR": // tokens consumidos por la recuperación de errores
                 Linea(writer, nivel, ErrorTexto(nodo));
                 break;
@@ -557,6 +622,8 @@ public static class NotacionesGenerator
                 // Literal booleano: FACTOR envuelve un nodo BOOL con el token.
                 if (nodo.Children.Count > 0 && nodo.Children[0].Kind == "BOOL")
                     return ExpresionPostfija(nodo.Children[0]);
+                if (nodo.Children.Count > 0 && nodo.Children[0].Kind == "CALL")
+                    return CallPostfija(nodo.Children[0]);
                 return nodo.Children.Count > 0 ? Lexema(nodo, 0) : "?";
 
             case "BOOL":
@@ -638,6 +705,8 @@ public static class NotacionesGenerator
                 // Literal booleano: FACTOR envuelve un nodo BOOL con el token.
                 if (nodo.Children.Count > 0 && nodo.Children[0].Kind == "BOOL")
                     return Expresion(nodo.Children[0]);
+                if (nodo.Children.Count > 0 && nodo.Children[0].Kind == "CALL")
+                    return CallPrefija(nodo.Children[0]);
                 return nodo.Children.Count > 0 ? Lexema(nodo, 0) : "?";
 
             case "BOOL":
@@ -648,6 +717,34 @@ public static class NotacionesGenerator
                     : nodo.Children.Count > 0 ? Expresion(nodo.Children[0])
                     : nodo.Kind;
         }
+    }
+
+    private static string CallPrefija(SyntaxNode nodo)
+    {
+        string nombre = nodo.Children.Count > 0 ? Lexema(nodo.Children[0]) : "?";
+        IEnumerable<string> args = nodo.Children.Count > 2
+            ? nodo.Children[2].Children.Select(a => Expresion(a))
+            : [];
+        return $"call {nombre}({string.Join(", ", args)})";
+    }
+
+    private static string CallInfija(SyntaxNode nodo)
+    {
+        string nombre = nodo.Children.Count > 0 ? Lexema(nodo.Children[0]) : "?";
+        IEnumerable<string> args = nodo.Children.Count > 2
+            ? nodo.Children[2].Children.Select(a => ExpresionInfija(a).Texto)
+            : [];
+        return $"{nombre}({string.Join(", ", args)})";
+    }
+
+    private static string CallPostfija(SyntaxNode nodo)
+    {
+        string nombre = nodo.Children.Count > 0 ? Lexema(nodo.Children[0]) : "?";
+        List<string> args = nodo.Children.Count > 2
+            ? nodo.Children[2].Children.Select(ExpresionPostfija).ToList()
+            : [];
+        string prefix = args.Count > 0 ? $"{string.Join(" ", args)} " : string.Empty;
+        return $"{prefix}{nombre} call";
     }
 
     // Nodos binarios: [operando izquierdo, (operador, operando derecho)…].

@@ -49,6 +49,12 @@ public static partial class ObjectCodeGenerator
         private readonly Dictionary<string, string> floatLabels = new(StringComparer.Ordinal);
 
         private readonly List<string> textLines = [];
+        private readonly List<List<string>> compiledFunctions = [];
+        private readonly Dictionary<string, Dictionary<string, int>> functionLocalOffsets = new(StringComparer.Ordinal);
+        private readonly List<string> pendingCallArgs = [];
+        private List<string> activeLines;
+        private Dictionary<string, int>? activeLocalOffsets;
+        private int currentParamIndex;
         private bool usesPrintf;
         private bool usesScanf;
         private bool usesRand;
@@ -65,6 +71,7 @@ public static partial class ObjectCodeGenerator
         {
             this.cuadruplos = cuadruplos;
             this.programName = string.IsNullOrWhiteSpace(programName) ? "BananaProgram" : programName;
+            activeLines = textLines;
 
             foreach (SymbolAssignment s in simbolos)
             {
@@ -89,10 +96,29 @@ public static partial class ObjectCodeGenerator
 
         private void RecolectarSimbolosYConstantes()
         {
+            Dictionary<string, int>? currentFuncLocals = null;
+
             foreach (Cuadruplo q in cuadruplos)
             {
                 switch (q.Op)
                 {
+                    case "func_begin":
+                        currentFuncLocals = new Dictionary<string, int>(StringComparer.Ordinal);
+                        functionLocalOffsets[q.Resultado] = currentFuncLocals;
+                        continue;
+
+                    case "func_end":
+                        currentFuncLocals = null;
+                        continue;
+
+                    case "param_def":
+                        RegistrarOperando(q.Resultado, currentFuncLocals);
+                        continue;
+
+                    case "call":
+                        RegistrarOperando(q.Resultado, currentFuncLocals);
+                        continue;
+
                     case "label":
                     case "goto":
                     case "error":
@@ -100,19 +126,21 @@ public static partial class ObjectCodeGenerator
 
                     case "ifFalse":
                     case "ifTrue":
-                        RegistrarOperando(q.Arg1);
+                    case "param":
+                    case "ret":
+                        RegistrarOperando(q.Arg1, currentFuncLocals);
                         continue;
 
                     default:
-                        RegistrarOperando(q.Arg1);
-                        RegistrarOperando(q.Arg2);
-                        RegistrarOperando(q.Resultado);
+                        RegistrarOperando(q.Arg1, currentFuncLocals);
+                        RegistrarOperando(q.Arg2, currentFuncLocals);
+                        RegistrarOperando(q.Resultado, currentFuncLocals);
                         break;
                 }
             }
         }
 
-        private void RegistrarOperando(string operando)
+        private void RegistrarOperando(string operando, Dictionary<string, int>? funcLocals)
         {
             if (string.IsNullOrWhiteSpace(operando) || operando is "_" or "?")
                 return;
@@ -132,6 +160,13 @@ public static partial class ObjectCodeGenerator
                 return;
             }
 
+            if (funcLocals is not null)
+            {
+                if (!funcLocals.ContainsKey(operando))
+                    funcLocals[operando] = (funcLocals.Count + 1) * 8;
+                return;
+            }
+
             if (TemporalRegex().IsMatch(operando))
             {
                 if (temporalSet.Add(operando))
@@ -147,12 +182,12 @@ public static partial class ObjectCodeGenerator
         {
             foreach (Cuadruplo q in cuadruplos)
             {
-                textLines.Add($"    ; [{q.Op}, {q.Arg1}, {q.Arg2}, {q.Resultado}]");
+                activeLines.Add($"    ; [{q.Op}, {q.Arg1}, {q.Arg2}, {q.Resultado}]");
 
                 switch (q.Op)
                 {
                     case "label":
-                        textLines.Add($"{SanitizarEtiqueta(q.Resultado)}:");
+                        activeLines.Add($"{SanitizarEtiqueta(q.Resultado)}:");
                         break;
 
                     case "goto":
@@ -305,12 +340,36 @@ public static partial class ObjectCodeGenerator
                         Emit("call system");
                         break;
 
+                    case "func_begin":
+                        IniciarFuncion(q.Resultado);
+                        break;
+
+                    case "param_def":
+                        RecibirParametro(q.Resultado);
+                        break;
+
+                    case "ret":
+                        EmitirRetorno(q.Arg1);
+                        break;
+
+                    case "func_end":
+                        FinalizarFuncion();
+                        break;
+
+                    case "param":
+                        pendingCallArgs.Add(q.Arg1);
+                        break;
+
+                    case "call":
+                        EmitirLlamada(q.Arg1, q.Resultado);
+                        break;
+
                     case "error":
-                        textLines.Add($"    ; ERROR omitido en generación: {q.Arg1}");
+                        activeLines.Add($"    ; ERROR omitido en generación: {q.Arg1}");
                         break;
 
                     default:
-                        textLines.Add($"    ; Operación no mapeada: {q.Op}");
+                        activeLines.Add($"    ; Operación no mapeada: {q.Op}");
                         break;
                 }
             }
@@ -394,7 +453,7 @@ public static partial class ObjectCodeGenerator
             Emit("cqo");
             Emit("idiv rbx");
             Emit("mov rax, rdx");
-            textLines.Add($".skip_rand_mod_{tag}:");
+            activeLines.Add($".skip_rand_mod_{tag}:");
             GuardarDesdeRegistro(destino, "rax");
         }
 
@@ -453,9 +512,106 @@ public static partial class ObjectCodeGenerator
             Emit($"mov [{NombreMemoria(destino)}], {registro}");
         }
 
+        private void IniciarFuncion(string nombre)
+        {
+            activeLocalOffsets = functionLocalOffsets.TryGetValue(nombre, out Dictionary<string, int>? locals)
+                ? locals
+                : [];
+            currentParamIndex = 0;
+
+            int localBytes = activeLocalOffsets.Count * 8;
+            int frameSize = ((localBytes + 32 + 15) / 16) * 16;
+
+            var fnLines = new List<string>
+            {
+                $"fn_{SanitizarEtiqueta(nombre)}:",
+                "    push rbp",
+                "    mov rbp, rsp",
+                $"    sub rsp, {frameSize}          ; Variables locales ({localBytes} B) + shadow space (32 B)"
+            };
+
+            activeLines = fnLines;
+            compiledFunctions.Add(fnLines);
+        }
+
+        private void RecibirParametro(string nombre)
+        {
+            string[] regArgs = ["rcx", "rdx", "r8", "r9"];
+            if (currentParamIndex < regArgs.Length)
+            {
+                GuardarDesdeRegistro(nombre, regArgs[currentParamIndex]);
+            }
+            else
+            {
+                int stackOffset = 48 + (currentParamIndex - 4) * 8;
+                Emit($"mov rax, [rbp + {stackOffset}]");
+                GuardarDesdeRegistro(nombre, "rax");
+            }
+            currentParamIndex++;
+        }
+
+        private void EmitirRetorno(string valor)
+        {
+            if (string.IsNullOrWhiteSpace(valor) || valor == "_")
+                Emit("xor rax, rax");
+            else
+                CargarEnRegistro("rax", valor);
+
+            Emit("mov rsp, rbp");
+            Emit("pop rbp");
+            Emit("ret");
+        }
+
+        private void FinalizarFuncion()
+        {
+            Emit("xor rax, rax");
+            Emit("mov rsp, rbp");
+            Emit("pop rbp");
+            Emit("ret");
+
+            activeLines = textLines;
+            activeLocalOffsets = null;
+            currentParamIndex = 0;
+        }
+
+        private void EmitirLlamada(string nombre, string destino)
+        {
+            string[] regArgs = ["rcx", "rdx", "r8", "r9"];
+            int totalArgs = pendingCallArgs.Count;
+            int stackArgs = Math.Max(0, totalArgs - regArgs.Length);
+            bool padAlignment = stackArgs % 2 == 1;
+
+            if (padAlignment)
+                Emit("sub rsp, 8");
+
+            for (int i = totalArgs - 1; i >= regArgs.Length; i--)
+            {
+                CargarEnRegistro("rax", pendingCallArgs[i]);
+                Emit("push rax");
+            }
+
+            int regCount = Math.Min(totalArgs, regArgs.Length);
+            for (int i = 0; i < regCount; i++)
+                CargarEnRegistro(regArgs[i], pendingCallArgs[i]);
+
+            pendingCallArgs.Clear();
+
+            if (stackArgs > 0)
+                Emit("sub rsp, 32");
+
+            Emit($"call fn_{SanitizarEtiqueta(nombre)}");
+
+            int cleanupBytes = (stackArgs > 0 ? 32 : 0) + stackArgs * 8 + (padAlignment ? 8 : 0);
+            if (cleanupBytes > 0)
+                Emit($"add rsp, {cleanupBytes}");
+
+            if (!string.IsNullOrWhiteSpace(destino) && destino != "_")
+                GuardarDesdeRegistro(destino, "rax");
+        }
+
         private void Emit(string instruccion)
         {
-            textLines.Add($"    {instruccion}");
+            activeLines.Add($"    {instruccion}");
             instructionCount++;
         }
 
@@ -464,6 +620,9 @@ public static partial class ObjectCodeGenerator
 
         private string NombreMemoria(string operando)
         {
+            if (activeLocalOffsets is not null && activeLocalOffsets.TryGetValue(operando, out int offset))
+                return $"rbp - {offset}";
+
             string limpio = NonIdentifierRegex().Replace(operando, "_");
             return TemporalRegex().IsMatch(operando) ? $"t_{limpio}" : $"v_{limpio}";
         }
@@ -679,6 +838,13 @@ public static partial class ObjectCodeGenerator
             sb.AppendLine();
             sb.AppendLine("    xor ecx, ecx");
             sb.AppendLine("    call exit");
+
+            foreach (List<string> fnLines in compiledFunctions)
+            {
+                sb.AppendLine();
+                foreach (string line in fnLines)
+                    sb.AppendLine(line);
+            }
 
             if (usesPow)
             {

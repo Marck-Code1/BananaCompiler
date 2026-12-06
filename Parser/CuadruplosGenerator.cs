@@ -47,6 +47,14 @@ public static class CuadruplosGenerator
         "rand" => $"{quad.Resultado} = rand({quad.Arg1})",
         "move" => $"move {quad.Arg1}, {quad.Arg2}",
         "clear" => "clear",
+        "func_begin" => $"func {quad.Resultado}:",
+        "param_def" => $"param_def {quad.Resultado}",
+        "func_end" => $"endfunc {quad.Resultado}",
+        "param" => $"param {quad.Arg1}",
+        "call" => quad.Resultado == "_"
+            ? $"call {quad.Arg1}, {quad.Arg2}"
+            : $"{quad.Resultado} = call {quad.Arg1}, {quad.Arg2}",
+        "ret" => $"return {quad.Arg1}",
         // Unarios (-, +, !): el operador va antes del operando en 3D.
         _ when quad.Arg2 == "" && quad.Resultado != "_" =>
             $"{quad.Resultado} = {quad.Op}{quad.Arg1}",
@@ -163,6 +171,29 @@ public static class CuadruplosGenerator
                     Emitir("clear");
                     break;
 
+                case "FUNC":
+                    {
+                        string nombre = Lexema(nodo, 1);
+                        Emitir("func_begin", "_", "_", nombre);
+                        if (nodo.Children.Count > 3)
+                        {
+                            foreach (SyntaxNode param in nodo.Children[3].Children)
+                                Emitir("param_def", "_", "_", Lexema(param));
+                        }
+                        if (nodo.Children.Count > 5)
+                            Sentencia(nodo.Children[5]);
+                        Emitir("func_end", "_", "_", nombre);
+                        break;
+                    }
+
+                case "RETURN":
+                    Emitir("ret", nodo.Children.Count > 1 ? Expresion(nodo.Children[1]) : "_");
+                    break;
+
+                case "CALL":
+                    EmitirCall(nodo, guardarResultado: false);
+                    break;
+
                 case "ERROR": // la recuperación no genera código: solo se marca
                     Emitir("error", ErrorTexto(nodo));
                     break;
@@ -260,6 +291,8 @@ public static class CuadruplosGenerator
                         return Expresion(nodo.Children[1]);
                     if (nodo.Children.Count > 0 && nodo.Children[0].Kind == "BOOL")
                         return Expresion(nodo.Children[0]);
+                    if (nodo.Children.Count > 0 && nodo.Children[0].Kind == "CALL")
+                        return EmitirCall(nodo.Children[0], guardarResultado: true);
                     return nodo.Children.Count > 0 ? Lexema(nodo, 0) : "?";
 
                 case "BOOL":
@@ -270,6 +303,26 @@ public static class CuadruplosGenerator
                         : nodo.Children.Count > 0 ? Expresion(nodo.Children[0])
                         : nodo.Kind;
             }
+        }
+
+        private string EmitirCall(SyntaxNode nodo, bool guardarResultado)
+        {
+            string nombre = Lexema(nodo, 0);
+            List<string> args = nodo.Children.Count > 2
+                ? nodo.Children[2].Children.Select(Expresion).ToList()
+                : [];
+            foreach (string arg in args)
+                Emitir("param", arg);
+
+            if (!guardarResultado)
+            {
+                Emitir("call", nombre, args.Count.ToString(), "_");
+                return "_";
+            }
+
+            string resultado = NuevaTemporal();
+            Emitir("call", nombre, args.Count.ToString(), resultado);
+            return resultado;
         }
 
         // Nodos binarios: [operando izquierdo, (operador, operando derecho)…].
